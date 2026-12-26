@@ -1,0 +1,4 @@
+<resources>
+
+    <style name="Theme.AndroidTvTest" parent="Theme.AppCompat.DayNight.NoActionBar" />
+</resources>
