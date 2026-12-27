@@ -40,9 +40,7 @@ class MainActivity : ComponentActivity() {
             val selected = remember { mutableStateOf<String>("-1") }
             AndroidTvTestTheme {
                 Column {
-                    LazyColumn(
-                        // modifier = Modifier.focusRestorer()
-                    ) {
+                    LazyColumn {
                         itemsIndexed(listOf("1", "2", "3")) { index, item ->
                             Button(
                                 modifier = Modifier.focusProperties {
@@ -77,8 +75,6 @@ class MainActivity : ComponentActivity() {
                                             .background(MaterialTheme.colorScheme.error)
                                     ) {}
                                 Text(text = item)
-
-                               // if (index == 2) focusRequester.requestFocus()
                             }
                         }
                     }
