@@ -38,6 +38,98 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/*
+ * ========================================================================
+ *                 ANDROID TV - IN APP PAYMENT ARCHITECTURE
+ * ========================================================================
+ *
+ *    CLIENT APPLICATION          LAUNCHER APPLICATION          BACKEND
+ *    Main Process                Background Service            Remote Server
+ *
+ *    +------------------+        +---------------------+      +-----------+
+ *    |   MainActivity   |        |   PaymentService    |      |   API     |
+ *    |                  |        |                     |      |           |
+ *    |   Compose UI     |        |   Business Logic    |      | Database  |
+ *    |   Buy Button     |        |   Authentication    |      | Payment   |
+ *    |                  |        |   API Client        |      | Gateway   |
+ *    +------------------+        +---------------------+      +-----------+
+ *             |                            |                       |
+ *             |       AIDL / Binder        |       HTTPS / REST    |
+ *             | <------------------------> | <-------------------> |
+ *             |                            |                       |
+ *
+ * ========================================================================
+ *  1. CONNECT TO LAUNCHER
+ * ========================================================================
+ *
+ *    MainActivity                 PaymentService
+ *         |                            |
+ *         |------ bindService() ------>|
+ *         |                            |
+ *         |                         onBind()
+ *         |                            |
+ *         |<-------- IBinder ----------|
+ *         |                            |
+ *    onServiceConnected()              |
+ *         |                            |
+ *    IPaymentService.Stub              |
+ *         .asInterface(service)        |
+ *         |                            |
+ *    Proxy Ready                       |
+ *
+ * ========================================================================
+ *  2. PAYMENT REQUEST
+ * ========================================================================
+ *
+ *    CLIENT APP                   LAUNCHER                     BACKEND
+ *         |                           |                           |
+ *    User clicks Buy                  |                           |
+ *         |                           |                           |
+ *    buy("premium")                   |                           |
+ *         |                           |                           |
+ *    IPaymentService.Proxy            |                           |
+ *         |                           |                           |
+ *         |------ Binder IPC -------->|                           |
+ *         |                           |                           |
+ *         |                  IPaymentService.Stub                 |
+ *         |                           |                           |
+ *         |                     onTransact()                      |
+ *         |                           |                           |
+ *         |                     buy("premium")                    |
+ *         |                           |                           |
+ *         |                     API Client                        |
+ *         |                           |                           |
+ *         |                           |---- POST /payments ------>|
+ *         |                           |                           |
+ *         |                           |                   Validate User
+ *         |                           |                   Check Product
+ *         |                           |                   Process Payment
+ *         |                           |                   Save Transaction
+ *         |                           |                           |
+ *         |                           |<----- API Response -------|
+ *         |                           |                           |
+ *         |                    Handle Response                    |
+ *         |                           |                           |
+ *         |<----- Binder Reply -------|                           |
+ *         |                           |                           |
+ *    Update UI                        |                           |
+ *         |                           |                           |
+ *    Payment Successful               |                           |
+ *
+ * ========================================================================
+ *  RESPONSIBILITIES
+ * ========================================================================
+ *
+ *  Client App      -> Display UI and request payment
+ *  Launcher        -> Provide payment service and call backend
+ *  Backend         -> Validate and process payment
+ *
+ *  AIDL            -> Contract between Client App and Launcher
+ *  Binder          -> Communication between Android processes
+ *  REST API        -> Communication between Launcher and Backend
+ *
+ * ========================================================================
+ */
 class MainActivity : ComponentActivity() {
 
     private var paymentService: IPaymentService? = null
