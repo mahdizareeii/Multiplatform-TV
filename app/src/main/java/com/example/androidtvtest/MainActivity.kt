@@ -151,6 +151,11 @@ class MainActivity : ComponentActivity() {
             } ?: "failed to connect service"
         }
     }
+
+    override fun onDestroy() {
+        unbindService(connection)
+        super.onDestroy()
+    }
 }
 
 @Composable
