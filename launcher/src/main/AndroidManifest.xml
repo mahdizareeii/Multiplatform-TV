@@ -1,0 +1,22 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-feature
+        android:name="android.hardware.touchscreen"
+        android:required="false" />
+    <uses-feature
+        android:name="android.software.leanback"
+        android:required="true" />
+
+    <permission
+        android:name="com.example.androidtvtest.permission.PAYMENT"
+        android:protectionLevel="signature" />
+
+    <application
+        android:allowBackup="false"
+        android:label="TV Payment Service">
+        <service
+            android:name=".PaymentService"
+            android:exported="true"
+            android:permission="com.example.androidtvtest.permission.PAYMENT" />
+    </application>
+</manifest>

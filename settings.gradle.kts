@@ -23,5 +23,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "AndroidTvTest"
-include(":app")
- 
+include(":app", ":launcher")

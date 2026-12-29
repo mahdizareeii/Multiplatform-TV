@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="com.example.androidtvtest.permission.PAYMENT" />
+
+    <queries>
+        <package android:name="com.example.androidtvtest.launcher" />
+    </queries>
 
     <uses-feature
         android:name="android.hardware.touchscreen"
@@ -16,11 +21,6 @@
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.AndroidTvTest">
-
-        <service
-            android:name=".PaymentService"
-            android:exported="false"
-            android:process=":payment" />
 
         <activity
             android:name=".MainActivity"

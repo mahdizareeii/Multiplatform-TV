@@ -19,6 +19,10 @@ android {
     }
 
     buildTypes {
+        create("noPermission") {
+            initWith(getByName("debug"))
+            matchingFallbacks += "debug"
+        }
         release {
             optimization {
                 enable = true
@@ -34,6 +38,7 @@ android {
         compose = true
         aidl = true
     }
+    sourceSets["main"].aidl.directories.add("../shared-aidl")
 }
 
 dependencies {

@@ -3,8 +3,10 @@ package com.example.androidtvtest
 import android.content.ComponentName
 import android.content.Intent
 import android.content.ServiceConnection
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.IBinder
+import android.os.RemoteException
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -12,7 +14,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -35,13 +39,20 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.example.androidtvtest.ui.theme.AndroidTvTestTheme
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+private const val LAUNCHER_PACKAGE = "com.example.androidtvtest.launcher"
 
 /*
  * ========================================================================
  *                 ANDROID TV - IN APP PAYMENT ARCHITECTURE
  * ========================================================================
+ *    Demo: :app and :launcher share IPaymentService.aidl.
+ *    Android checks the signature permission when :app binds.
+ *    The backend below is illustrative. The demo stores the purchase
+ *    in PaymentService for the current session.
  *
  *    CLIENT APPLICATION          LAUNCHER APPLICATION          BACKEND
  *    Main Process                Background Service            Remote Server
@@ -132,36 +143,44 @@ import kotlinx.coroutines.withContext
  */
 class MainActivity : ComponentActivity() {
 
-    private var paymentService: IPaymentService? = null
+    private var paymentService by mutableStateOf<IPaymentService?>(null)
+    private var bindingRegistered by mutableStateOf(false)
+    private var purchaseJob: Job? = null
     private var result by mutableStateOf("Connecting...")
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(
-            name: ComponentName?,
-            service: IBinder?
+            name: ComponentName,
+            service: IBinder
         ) {
             paymentService = IPaymentService.Stub.asInterface(service)
             result = "Connected"
         }
 
-        override fun onServiceDisconnected(name: ComponentName?) {
-            paymentService = null
-            result = "Disconnected"
+        override fun onServiceDisconnected(name: ComponentName) {
+            disconnect("Disconnected")
         }
 
+        override fun onBindingDied(name: ComponentName) {
+            disconnect("Launcher connection lost")
+        }
+
+        override fun onNullBinding(name: ComponentName) {
+            disconnect("Payment service unavailable")
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val intent = Intent(this, PaymentService::class.java)
-
-        bindService(intent, connection, BIND_AUTO_CREATE)
-
         setContent {
             val focusRequester = remember { FocusRequester() }
             val selected = remember { mutableStateOf("-1") }
             AndroidTvTestTheme {
-                Column {
+                Column(
+                    modifier = Modifier.fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background)
+                        .padding(horizontal = 48.dp, vertical = 28.dp)
+                ) {
                     LaunchedEffect(Unit) {
                         focusRequester.requestFocus()
                     }
@@ -170,23 +189,32 @@ class MainActivity : ComponentActivity() {
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        Text("Premium - 100,000 Toman")
+                        Text(
+                            text = "Premium - 100,000 Toman",
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
 
                         Spacer(Modifier.height(20.dp))
 
                         Button(
                             modifier = Modifier.focusRequester(focusRequester),
-                            onClick = ::buy
+                            onClick = { if (bindingRegistered) buy() else connect() }
                         ) {
-                            Text("Buy Premium")
+                            Text(
+                                when {
+                                    paymentService != null -> "Buy Premium"
+                                    bindingRegistered -> "Connecting..."
+                                    else -> "Retry connection"
+                                }
+                            )
                         }
 
                         Spacer(Modifier.height(20.dp))
 
-                        Text(result)
+                        Text(result, color = MaterialTheme.colorScheme.onBackground)
                     }
 
-
+                    Spacer(Modifier.height(16.dp))
                     LazyColumn {
                         itemsIndexed(listOf("1", "2", "3")) { index, item ->
                             Button(
@@ -232,21 +260,63 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun buy() {
-        lifecycleScope.launch {
-            result = try {
-                withContext(Dispatchers.IO) {
-                    paymentService?.buy("premium")
-                }
-            } catch (exception: Exception) {
-                "Payment service unAvailable"
-            } ?: "failed to connect service"
+    override fun onStart() {
+        super.onStart()
+        connect()
+    }
+
+    private fun connect() {
+        if (bindingRegistered) return
+        val intent = Intent().setClassName(LAUNCHER_PACKAGE, "$LAUNCHER_PACKAGE.PaymentService")
+        if (packageManager.resolveService(intent, 0) == null) {
+            result = "Launcher not installed"
+            return
+        }
+        val signature = packageManager.checkSignatures(packageName, LAUNCHER_PACKAGE)
+        if (signature != PackageManager.SIGNATURE_MATCH) {
+            result = "Launcher signature mismatch"
+            return
+        }
+
+        result = "Connecting..."
+        // Android requires unbindService even if bindService returns false or denies access.
+        bindingRegistered = true
+        try {
+            if (!bindService(intent, connection, BIND_AUTO_CREATE)) {
+                disconnect("Payment service unavailable")
+            }
+        } catch (_: SecurityException) {
+            disconnect("Permission denied")
         }
     }
 
-    override fun onDestroy() {
-        unbindService(connection)
-        super.onDestroy()
+    private fun buy() {
+        val service = paymentService ?: return
+        if (purchaseJob?.isActive == true) return
+        purchaseJob = lifecycleScope.launch {
+            try {
+                result = withContext(Dispatchers.IO) { service.buy("premium") }
+            } catch (_: SecurityException) {
+                disconnect("Permission denied")
+            } catch (_: RemoteException) {
+                disconnect("Payment service unavailable")
+            }
+        }
+    }
+
+    private fun disconnect(message: String) {
+        purchaseJob?.cancel()
+        paymentService = null
+        if (bindingRegistered) {
+            unbindService(connection)
+            bindingRegistered = false
+        }
+        result = message
+    }
+
+    override fun onStop() {
+        disconnect("Disconnected")
+        super.onStop()
     }
 }
 
